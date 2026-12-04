@@ -26,25 +26,27 @@ fn resolve_pda<'a, F>(
 where
     F: Fn(usize) -> Option<(&'a Pubkey, Option<&'a [u8]>)>,
 {
-    let mut pda_seeds: Vec<&[u8]> = vec![];
+    // Empty seeds add no bytes to the hash input. Leave one slot for the bump.
+    let mut padded: [&[u8]; MAX_SEEDS - 1] = [&[]; MAX_SEEDS - 1];
+    let mut slots = padded.iter_mut();
     for config in seeds {
-        match config {
-            Seed::Uninitialized => (),
-            Seed::Literal { bytes } => pda_seeds.push(bytes),
+        let seed: &[u8] = match config {
+            Seed::Uninitialized => continue,
+            Seed::Literal { bytes } => bytes,
             Seed::InstructionData { index, length } => {
                 let arg_start = *index as usize;
                 let arg_end = arg_start + *length as usize;
                 if arg_end > instruction_data.len() {
                     return Err(AccountResolutionError::InstructionDataTooSmall.into());
                 }
-                pda_seeds.push(&instruction_data[arg_start..arg_end]);
+                &instruction_data[arg_start..arg_end]
             }
             Seed::AccountKey { index } => {
                 let account_index = *index as usize;
                 let address = get_account_key_data_fn(account_index)
                     .ok_or::<ProgramError>(AccountResolutionError::AccountNotFound.into())?
                     .0;
-                pda_seeds.push(address.as_ref());
+                address.as_ref()
             }
             Seed::AccountData {
                 account_index,
@@ -61,19 +63,17 @@ where
                 if account_data.len() < arg_end {
                     return Err(AccountResolutionError::AccountDataTooSmall.into());
                 }
-                pda_seeds.push(&account_data[arg_start..arg_end]);
+                &account_data[arg_start..arg_end]
             }
+        };
+        if seed.len() > MAX_SEED_LEN {
+            return Err(ProgramError::MaxSeedLengthExceeded);
         }
+        *slots.next().ok_or(ProgramError::MaxSeedLengthExceeded)? = seed;
     }
-    if pda_seeds.len() < MAX_SEEDS && pda_seeds.iter().all(|seed| seed.len() <= MAX_SEED_LEN) {
-        // Empty seeds add no bytes to the hash input.
-        let mut padded: [&[u8]; MAX_SEEDS - 1] = [&[]; MAX_SEEDS - 1];
-        padded[..pda_seeds.len()].copy_from_slice(&pda_seeds);
-        if let Some((address, _)) = Address::derive_program_address(&padded, program_id) {
-            return Ok(address);
-        }
-    }
-    Ok(Pubkey::find_program_address(&pda_seeds, program_id).0)
+    Address::derive_program_address(&padded, program_id)
+        .map(|(address, _)| address)
+        .ok_or(ProgramError::InvalidSeeds)
 }
 
 /// Resolve a pubkey from a pubkey data configuration.
@@ -339,7 +339,41 @@ mod tests {
     }
 
     #[test]
-    fn out_of_range_seeds_use_the_sdk_path() {
+    fn mixed_pda_seeds_match_sdk() {
+        let program_id = Pubkey::new_from_array([1; 32]);
+        let account_key = Pubkey::new_from_array([2; 32]);
+        let instruction_data = [10, 11, 12, 13];
+        let account_data = [20, 21, 22, 23];
+        let seeds = [
+            Seed::Literal { bytes: vec![9] },
+            Seed::Uninitialized,
+            Seed::InstructionData {
+                index: 1,
+                length: 2,
+            },
+            Seed::AccountKey { index: 0 },
+            Seed::AccountData {
+                account_index: 0,
+                data_index: 2,
+                length: 1,
+            },
+        ];
+        let raw_seeds: [&[u8]; 4] = [
+            &[9],
+            &instruction_data[1..3],
+            account_key.as_ref(),
+            &account_data[2..3],
+        ];
+        let expected = Pubkey::find_program_address(&raw_seeds, &program_id).0;
+        let actual = resolve_pda(&seeds, &instruction_data, &program_id, |index| {
+            assert_eq!(index, 0);
+            Some((&account_key, Some(&account_data)))
+        });
+        assert_eq!(actual, Ok(expected));
+    }
+
+    #[test]
+    fn out_of_range_seeds_return_an_error() {
         let program_id = Pubkey::new_unique();
         let key = Pubkey::new_unique();
         let data = [0; MAX_SEED_LEN + 1];
@@ -357,10 +391,11 @@ mod tests {
         ];
         for seeds in oversized {
             let meta = ExtraAccountMeta::new_with_seeds(seeds, false, false).unwrap();
-            let result = std::panic::catch_unwind(|| {
-                meta.resolve(&data, &program_id, |_| Some((&key, Some(&data))))
-            });
-            assert!(result.is_err(), "seeds: {seeds:?}");
+            assert_eq!(
+                meta.resolve(&data, &program_id, |_| Some((&key, Some(&data)))),
+                Err(ProgramError::MaxSeedLengthExceeded),
+                "seeds: {seeds:?}",
+            );
         }
     }
 
