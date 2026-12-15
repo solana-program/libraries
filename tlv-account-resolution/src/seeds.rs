@@ -98,6 +98,11 @@ pub enum Seed {
 }
 impl Seed {
     /// Get the size of a seed configuration
+    ///
+    /// # Panics
+    ///
+    /// Panics if a literal is 254 or 255 bytes, since the size overflows a
+    /// `u8`. A longer literal does not panic here, its length is truncated.
     pub fn tlv_size(&self) -> u8 {
         match &self {
             // 1 byte for the discriminator
