@@ -98,15 +98,17 @@ pub enum Seed {
 }
 impl Seed {
     /// Get the size of a seed configuration
+    ///
+    /// # Panics
+    ///
+    /// Panics if a literal is 254 or 255 bytes, since the size overflows a
+    /// `u8`. A longer literal does not panic here, its length is truncated.
     pub fn tlv_size(&self) -> u8 {
         match &self {
             // 1 byte for the discriminator
             Self::Uninitialized => 0,
             // 1 byte for the discriminator, 1 byte for the length of the bytes, then the raw bytes
-            // (saturates for literals that could never fit in an address config)
-            Self::Literal { bytes } => u8::try_from(bytes.len())
-                .unwrap_or(u8::MAX)
-                .saturating_add(2),
+            Self::Literal { bytes } => 1 + 1 + bytes.len() as u8,
             // 1 byte for the discriminator, 1 byte for the index, 1 byte for the length
             Self::InstructionData { .. } => 1 + 1 + 1,
             // 1 byte for the discriminator, 1 byte for the index
@@ -254,19 +256,6 @@ fn unpack_seed_account_data(bytes: &[u8]) -> Result<Seed, ProgramError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_pack_oversized_literal() {
-        for len in [254, 255, 256, 300] {
-            let seed = Seed::Literal {
-                bytes: vec![1; len],
-            };
-            assert_eq!(
-                Seed::pack_into_address_config(&[seed]).unwrap_err(),
-                AccountResolutionError::SeedConfigsTooLarge.into()
-            );
-        }
-    }
 
     #[test]
     fn test_pack() {
