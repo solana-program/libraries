@@ -18,7 +18,7 @@ members = [
 ]
 
 [workspace.metadata.cli]
-solana = "2.3.4"
+solana = "4.4.2"
 
 # Specify Rust toolchains for rustfmt, clippy, and build.
 # Any unprovided toolchains default to stable.
