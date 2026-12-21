@@ -1,3 +1,5 @@
+#![cfg_attr(not(test), no_std)]
+
 mod error;
 mod list_trait;
 mod list_view;
