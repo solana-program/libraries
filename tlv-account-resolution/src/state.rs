@@ -2,6 +2,8 @@
 
 use {
     crate::{account::ExtraAccountMeta, error::AccountResolutionError},
+    alloc::{boxed::Box, vec, vec::Vec},
+    core::future::Future,
     solana_account_info::AccountInfo,
     solana_instruction::{AccountMeta, Instruction},
     solana_program_error::ProgramError,
@@ -10,7 +12,6 @@ use {
     spl_discriminator::SplDiscriminate,
     spl_list_view::{ListView, ListViewReadOnly},
     spl_type_length_value::state::{TlvState, TlvStateBorrowed, TlvStateMut},
-    std::future::Future,
 };
 
 /// Type representing the output of an account fetching function, for easy
@@ -18,7 +19,7 @@ use {
 pub type AccountDataResult = Result<Option<Vec<u8>>, AccountFetchError>;
 /// Generic error type that can come out of any client while fetching account
 /// data
-pub type AccountFetchError = Box<dyn std::error::Error + Send + Sync>;
+pub type AccountFetchError = Box<dyn core::error::Error + Send + Sync>;
 
 /// Helper to convert an `AccountInfo` to an `AccountMeta`
 fn account_info_to_meta(account_info: &AccountInfo) -> AccountMeta {
