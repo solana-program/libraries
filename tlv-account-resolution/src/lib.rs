@@ -3,9 +3,12 @@
 //! offchain and onchain client can fetch any additional required accounts for
 //! an instruction.
 
+#![cfg_attr(not(test), no_std)]
 #![allow(clippy::arithmetic_side_effects)]
 #![deny(missing_docs)]
 #![cfg_attr(not(test), forbid(unsafe_code))]
+
+extern crate alloc;
 
 pub mod account;
 pub mod error;

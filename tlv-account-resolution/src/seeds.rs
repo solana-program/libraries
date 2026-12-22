@@ -27,6 +27,7 @@
 //! No matter which types of seeds you choose, the total size of all seed
 //! configurations must be less than or equal to 32 bytes.
 
+use alloc::{vec, vec::Vec};
 #[cfg(feature = "serde-traits")]
 use serde::{Deserialize, Serialize};
 use {crate::error::AccountResolutionError, solana_program_error::ProgramError};
